@@ -1,0 +1,440 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rohit Code Vault</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  padding:20px;
+  font-family:Arial,sans-serif;
+  background:#101827;
+  color:white;
+  transition:.3s;
+}
+body.light{background:#f1f5f9;color:#172033}
+.container{max-width:850px;margin:auto}
+h1{text-align:center;color:#60a5fa}
+.box{
+  background:#1e293b;
+  padding:18px;
+  border-radius:14px;
+  margin:15px 0;
+}
+.light .box{background:white}
+input,textarea,select{
+  width:100%;
+  padding:12px;
+  margin:7px 0;
+  border:1px solid #64748b;
+  border-radius:8px;
+  background:#0f172a;
+  color:white;
+}
+.light input,.light textarea,.light select{
+  background:white;color:#172033;
+}
+textarea{min-height:120px}
+button{
+  padding:11px 15px;
+  margin:5px 3px;
+  border:0;
+  border-radius:8px;
+  background:#2563eb;
+  color:white;
+  cursor:pointer;
+}
+.danger{background:#dc2626}
+.secondary{background:#475569}
+.small{font-size:13px;color:#94a3b8}
+pre{
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  background:#0f172a;
+  padding:12px;
+  border-radius:8px;
+}
+.hidden{display:none}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>🔐 Rohit Code Vault</h1>
+<p style="text-align:center">Your Personal Coding Library</p>
+
+<div class="box" id="authBox">
+<h2>Login / Create Account</h2>
+<input id="email" type="email" placeholder="Email address">
+<input id="password" type="password" placeholder="Password">
+
+<button id="signupBtn">Create Account</button>
+<button id="loginBtn">Login</button>
+<p id="authMessage" class="small"></p>
+</div>
+
+<div id="app" class="hidden">
+
+<div class="box">
+<h2>Welcome to Your Vault!</h2>
+<button id="themeBtn" class="secondary">🌙 / ☀️ Theme</button>
+<button id="logoutBtn" class="danger">Logout</button>
+</div>
+
+<div class="box">
+<h2>➕ Save New Code</h2>
+
+<input id="title" placeholder="Code Title">
+
+<select id="language">
+<option value="C++">C++</option>
+<option value="Python">Python</option>
+<option value="HTML">HTML</option>
+<option value="JavaScript">JavaScript</option>
+<option value="Other">Other</option>
+</select>
+
+<textarea id="code" placeholder="Write your code here..."></textarea>
+
+<button id="saveBtn">Save Code</button>
+<p id="message" class="small"></p>
+</div>
+
+<div class="box">
+<h2>📁 Upload Text / Code File</h2>
+<input type="file" id="fileInput">
+<button id="uploadBtn">Upload File</button>
+<p class="small">Text ও code file-এর জন্য। সর্বোচ্চ 500 KB।</p>
+</div>
+
+<div class="box">
+<h2>🔍 Search Your Codes</h2>
+<input id="search" placeholder="Search code...">
+</div>
+
+<h2>📚 My Saved Codes</h2>
+<div id="codeList"></div>
+
+</div>
+</div>
+
+<script type="module">
+
+import { initializeApp }
+from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  query,
+  where,
+  onSnapshot,
+  updateDoc,
+  deleteDoc,
+  doc,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+
+/* PASTE YOUR FIREBASE CONFIG HERE */
+
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyAb2lUwp0vLB_a5XKUgGFCGgjK5X5tQUj4",
+  authDomain: "rohit-code-vault.firebaseapp.com",
+  projectId: "rohit-code-vault",
+  storageBucket: "rohit-code-vault.firebasestorage.app",
+  messagingSenderId: "190113414494",
+  appId: "1:190113414494:web:5bf92ba0d48ffaa90ce3cf",
+  measurementId: "G-6KZP6KR0GP"
+};
+
+/* FIREBASE CONNECTION */
+
+const firebaseApp = initializeApp(firebaseConfig);
+const auth = getAuth(firebaseApp);
+const db = getFirestore(firebaseApp);
+
+let currentUser = null;
+let allCodes = [];
+let stopListening = null;
+
+const $ = id => document.getElementById(id);
+
+function showMessage(id,text){
+  $(id).textContent = text;
+}
+
+/* SIGN UP */
+
+$("signupBtn").onclick = async () => {
+  try{
+    await createUserWithEmailAndPassword(
+      auth,
+      $("email").value.trim(),
+      $("password").value
+    );
+    showMessage("authMessage","Account created!");
+  }catch(error){
+    showMessage("authMessage",error.message);
+  }
+};
+
+/* LOGIN */
+
+$("loginBtn").onclick = async () => {
+  try{
+    await signInWithEmailAndPassword(
+      auth,
+      $("email").value.trim(),
+      $("password").value
+    );
+  }catch(error){
+    showMessage("authMessage",error.message);
+  }
+};
+
+/* LOGOUT */
+
+$("logoutBtn").onclick = () => signOut(auth);
+
+/* AUTH STATE */
+
+onAuthStateChanged(auth,user => {
+  currentUser = user;
+
+  if(stopListening){
+    stopListening();
+    stopListening = null;
+  }
+
+  $("authBox").classList.toggle("hidden",!!user);
+  $("app").classList.toggle("hidden",!user);
+
+  if(user){
+    loadCodes();
+  }else{
+    allCodes = [];
+    renderCodes();
+  }
+});
+
+/* SAVE CODE */
+
+$("saveBtn").onclick = async () => {
+  const title = $("title").value.trim();
+  const code = $("code").value;
+
+  if(!title || !code.trim()){
+    showMessage("message","Title and code are required.");
+    return;
+  }
+
+  try{
+    await addDoc(collection(db,"codes"),{
+      ownerId:currentUser.uid,
+      title:title,
+      language:$("language").value,
+      code:code,
+      type:"snippet",
+      createdAt:serverTimestamp()
+    });
+
+    $("title").value = "";
+    $("code").value = "";
+    showMessage("message","Code saved successfully!");
+  }catch(error){
+    showMessage("message",error.message);
+  }
+};
+
+/* UPLOAD TEXT FILE */
+
+$("uploadBtn").onclick = async () => {
+  const file = $("fileInput").files[0];
+
+  if(!file){
+    alert("Choose a file first.");
+    return;
+  }
+
+  if(file.size > 500 * 1024){
+    alert("File is too large. Maximum 500 KB.");
+    return;
+  }
+
+  const allowed = /\.(txt|cpp|c|h|py|html|css|js|java|json|md)$/i;
+
+  if(!allowed.test(file.name)){
+    alert("Please choose a text or code file.");
+    return;
+  }
+
+  try{
+    const content = await file.text();
+
+    await addDoc(collection(db,"codes"),{
+      ownerId:currentUser.uid,
+      title:file.name,
+      language:"Uploaded File",
+      code:content,
+      type:"textfile",
+      createdAt:serverTimestamp()
+    });
+
+    $("fileInput").value = "";
+    alert("File saved successfully!");
+  }catch(error){
+    alert(error.message);
+  }
+};
+
+/* LOAD CODES */
+
+function loadCodes(){
+  const q = query(
+    collection(db,"codes"),
+    where("ownerId","==",currentUser.uid)
+  );
+
+  stopListening = onSnapshot(q,snapshot => {
+    allCodes = snapshot.docs.map(item => ({
+      id:item.id,
+      ...item.data()
+    }));
+
+    renderCodes();
+  },error => {
+    alert(error.message);
+  });
+}
+
+/* SAFE HTML */
+
+function escapeHTML(value){
+  return String(value ?? "").replace(/[&<>"']/g,char => ({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  })[char]);
+}
+
+/* DISPLAY CODES */
+
+function renderCodes(){
+  const search = $("search").value.toLowerCase();
+
+  const filtered = allCodes.filter(item =>
+    (item.title || "").toLowerCase().includes(search) ||
+    (item.code || "").toLowerCase().includes(search)
+  );
+
+  $("codeList").innerHTML = "";
+
+  if(filtered.length === 0){
+    $("codeList").innerHTML =
+      '<p class="small">No saved codes found.</p>';
+    return;
+  }
+
+  filtered.forEach(item => {
+    const card = document.createElement("div");
+    card.className = "box";
+
+    card.innerHTML = `
+      <h3>${escapeHTML(item.title)}</h3>
+      <p class="small">${escapeHTML(item.language)}</p>
+      <pre>${escapeHTML(item.code)}</pre>
+      <button class="copyBtn">Copy</button>
+      <button class="downloadBtn">Download</button>
+      <button class="editBtn secondary">Edit</button>
+      <button class="deleteBtn danger">Delete</button>
+    `;
+
+    card.querySelector(".copyBtn").onclick = async () => {
+      try{
+        await navigator.clipboard.writeText(item.code);
+        alert("Copied!");
+      }catch(error){
+        alert("Copy failed. Open the website in a supported browser.");
+      }
+    };
+
+    card.querySelector(".downloadBtn").onclick = () => {
+      const blob = new Blob([item.code],{
+        type:"text/plain;charset=utf-8"
+      });
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+
+      a.href = url;
+      a.download = item.title || "my-code.txt";
+      a.click();
+
+      URL.revokeObjectURL(url);
+    };
+
+    card.querySelector(".editBtn").onclick = async () => {
+      const newTitle = prompt("New title:",item.title);
+      if(newTitle === null) return;
+
+      const newCode = prompt("New code:",item.code);
+      if(newCode === null) return;
+
+      if(!newTitle.trim()){
+        alert("Title cannot be empty.");
+        return;
+      }
+
+      try{
+        await updateDoc(doc(db,"codes",item.id),{
+          title:newTitle.trim(),
+          code:newCode
+        });
+      }catch(error){
+        alert(error.message);
+      }
+    };
+
+    card.querySelector(".deleteBtn").onclick = async () => {
+      if(!confirm("Delete this code?")) return;
+
+      try{
+        await deleteDoc(doc(db,"codes",item.id));
+      }catch(error){
+        alert(error.message);
+      }
+    };
+
+    $("codeList").appendChild(card);
+  });
+}
+
+$("search").addEventListener("input",renderCodes);
+
+/* THEME */
+
+$("themeBtn").onclick = () => {
+  document.body.classList.toggle("light");
+};
+
+</script>
+<p style="color:lime">Rohit Vault Test OK</p></body>
+</html>
