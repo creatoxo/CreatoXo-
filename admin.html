@@ -171,7 +171,7 @@ import {
   doc
 } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
 
-
+from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
 
 // Firebase config এখানে বসাতে হবে
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
@@ -195,6 +195,8 @@ window.adminLogin = async function() {
 
   try {
     await signInWithEmailAndPassword(auth, email, password);
+    console.log("Logged UID:", auth.currentUser.uid);
+console.log("Admin UID:", ADMIN_UID);
     msg.textContent = "Login successful!";
     document.getElementById("adminTools").style.display = "block";
     window.loadItems();
