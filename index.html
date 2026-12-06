@@ -94,5 +94,61 @@ input,textarea,select{width:100%;padding:13px;margin:8px 0;background:#10101d;co
 <p>© 2026 CreatoXo. All Rights Reserved.</p>
 </footer>
 
+
+<section style="padding:40px 7%;background:#10101d">
+  <h2>🔐 Admin Panel</h2>
+  <p style="color:#aaa">Only authorised administrator can manage CreatoXo.</p>
+
+  <input id="adminEmail" type="email" placeholder="Your Gmail">
+  <input id="adminPassword" type="password" placeholder="Password">
+
+  <button class="btn" onclick="adminLogin()">Login</button>
+  <p id="loginMessage" style="margin-top:15px;color:#a78bfa"></p>
+
+  <div id="adminTools" style="display:none;margin-top:25px">
+    <h3>Welcome, Admin!</h3>
+    <p>You can manage your website here.</p>
+    <button class="btn" onclick="adminLogout()">Logout</button>
+  </div>
+</section>
+
+<script type="module">
+import { initializeApp } from
+"https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+
+import { getAuth, signInWithEmailAndPassword, signOut }
+from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+// Firebase config এখানে বসাতে হবে
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  appId: "YOUR_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+
+window.adminLogin = async function() {
+  const email = document.getElementById("adminEmail").value;
+  const password = document.getElementById("adminPassword").value;
+  const msg = document.getElementById("loginMessage");
+
+  try {
+    await signInWithEmailAndPassword(auth, email, password);
+    msg.textContent = "Login successful!";
+    document.getElementById("adminTools").style.display = "block";
+  } catch (error) {
+    msg.textContent = "Login failed. Check your details.";
+  }
+};
+
+window.adminLogout = async function() {
+  await signOut(auth);
+  document.getElementById("adminTools").style.display = "none";
+  document.getElementById("loginMessage").textContent = "Logged out.";
+};
+</script>
 </body>
 </html>
