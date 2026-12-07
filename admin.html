@@ -1,4 +1,4 @@
-
+m
 <!DOCTYPE html>
 <html lang="bn">
 <head>
@@ -730,4 +730,288 @@ function renderAll(){
     games:"🎮 Games",
     codes:"💻 Coding Zone",
     photos:"🖼️ Photo Gallery",
-    tu
+    
+    tutorials:"📚 Tutorials"
+  };
+
+  const search = el("searchInput").value
+    .trim()
+    .toLowerCase();
+
+  let total = 0;
+
+  names.forEach(kind=>{
+    const section = document.createElement("section");
+    section.style.marginBottom = "35px";
+
+    const heading = document.createElement("h2");
+    heading.className = "section-title";
+    heading.textContent = labels[kind];
+
+    section.appendChild(heading);
+
+    const grid = document.createElement("div");
+    grid.className = "grid";
+
+    const filtered = records[kind].filter(item=>{
+      const searchable = [
+        item.title,
+        item.name,
+        item.description,
+        item.language,
+        item.code
+      ].join(" ").toLowerCase();
+
+      return searchable.includes(search);
+    });
+
+    filtered.forEach(item=>{
+      grid.appendChild(makeCard(kind,item));
+      total++;
+    });
+
+    if(filtered.length===0){
+      const empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = "এখনও কোনো item পাওয়া যায়নি।";
+      section.appendChild(empty);
+    }else{
+      section.appendChild(grid);
+    }
+
+    root.appendChild(section);
+  });
+
+  if(total===0){
+    const empty = document.createElement("div");
+    empty.className = "status";
+    empty.textContent = "কোনো ফলাফল পাওয়া যায়নি।";
+    root.appendChild(empty);
+  }
+}
+
+/* Search */
+el("searchInput").addEventListener("input",renderAll);
+
+/* Copy text */
+async function copyText(value){
+  try{
+    await navigator.clipboard.writeText(value);
+    alert("Copied successfully!");
+  }catch(error){
+    const textarea = document.createElement("textarea");
+    textarea.value = value;
+    document.body.appendChild(textarea);
+    textarea.select();
+
+    try{
+      document.execCommand("copy");
+      alert("Copied successfully!");
+    }catch(e){
+      alert("Copy করা যায়নি।");
+    }
+
+    textarea.remove();
+  }
+}
+
+/* Download Code */
+function downloadCode(item){
+  const code = item.code || "";
+
+  if(!code){
+    alert("কোনো code পাওয়া যায়নি।");
+    return;
+  }
+
+  const extensions = {
+    Python:"py",
+    "C++":"cpp",
+    HTML:"html",
+    CSS:"css",
+    JavaScript:"js"
+  };
+
+  const extension = extensions[item.language] || "txt";
+
+  const blob = new Blob([code],{
+    type:"text/plain;charset=utf-8"
+  });
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+
+  a.href = url;
+  a.download = (item.title || "code") + "." + extension;
+
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+
+  URL.revokeObjectURL(url);
+}
+
+/* Edit Item */
+async function editItem(kind,id){
+  if(!adminCheck()){
+    alert("Admin permission প্রয়োজন।");
+    return;
+  }
+
+  const item = records[kind].find(x=>x.id===id);
+
+  if(!item){
+    alert("Item পাওয়া যায়নি।");
+    return;
+  }
+
+  editing = {kind,id};
+
+  el("kind").value = kind;
+  el("title").value = item.title || item.name || "";
+  el("description").value = item.description || "";
+  el("link").value = item.link || "";
+
+  if(kind==="codes"){
+    el("language").value = item.language || "Python";
+    el("code").value = item.code || "";
+  }
+
+  if(kind==="photos"){
+    el("photoFile").value = "";
+  }
+
+  updateFormFields();
+
+  el("saveBtn").textContent = "Update Item";
+
+  setStatus(
+    "formStatus",
+    "Editing: " + (item.title || item.name || "Item")
+  );
+
+  el("adminPanel").scrollIntoView({
+    behavior:"smooth"
+  });
+}
+
+/* Delete Item */
+async function deleteItem(kind,id){
+  if(!adminCheck()){
+    alert("Admin permission প্রয়োজন।");
+    return;
+  }
+
+  const item = records[kind].find(x=>x.id===id);
+
+  if(!item) return;
+
+  const confirmed = confirm(
+    "তুমি কি এই item টি Delete করতে চাও?\n" +
+    (item.title || item.name || "Untitled")
+  );
+
+  if(!confirmed) return;
+
+  try{
+    await db.collection(kind).doc(id).delete();
+
+    /* Delete uploaded photo from Storage */
+    if(kind==="photos" && item.storagePath){
+      try{
+        await storage.ref(item.storagePath).delete();
+      }catch(storageError){
+        console.warn(
+          "Storage image deletion failed:",
+          storageError
+        );
+      }
+    }
+
+    alert("Item successfully deleted!");
+
+    if(editing && editing.id===id){
+      resetForm();
+    }
+
+    await loadAll();
+
+    if(isAdmin){
+      await loadManageItems();
+    }
+
+  }catch(error){
+    alert("Delete failed: " + error.message);
+  }
+}
+
+/* Admin Manage List */
+async function loadManageItems(){
+  if(!adminCheck()) return;
+
+  const root = el("manageList");
+  root.innerHTML = "";
+
+  let count = 0;
+
+  TYPES.forEach(kind=>{
+    records[kind].forEach(item=>{
+      count++;
+
+      const row = document.createElement("div");
+      row.className = "card";
+      row.style.marginBottom = "10px";
+
+      const heading = document.createElement("h3");
+      heading.textContent =
+        (item.title || item.name || "Untitled") +
+        " — " + kind.toUpperCase();
+
+      const description = document.createElement("p");
+      description.textContent =
+        item.description || "No description";
+
+      const actions = document.createElement("div");
+      actions.className = "actions";
+
+      const edit = document.createElement("button");
+      edit.className = "secondary";
+      edit.textContent = "Edit";
+
+      edit.onclick = ()=>{
+        editItem(kind,item.id);
+      };
+
+      const del = document.createElement("button");
+      del.className = "danger";
+      del.textContent = "Delete";
+
+      del.onclick = ()=>{
+        deleteItem(kind,item.id);
+      };
+
+      actions.append(edit,del);
+      row.append(heading,description,actions);
+      root.appendChild(row);
+    });
+  });
+
+  if(count===0){
+    root.innerHTML =
+      '<p class="empty">এখনও কোনো item যোগ করা হয়নি।</p>';
+  }
+}
+
+/* Initial form setup */
+updateFormFields();
+
+/* Initial Data Loading */
+loadAll();
+
+/* Keep year updated */
+el("year").textContent = new Date().getFullYear();
+
+</script>
+
+</body>
+</html>
